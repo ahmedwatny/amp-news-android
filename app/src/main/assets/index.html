@@ -34,11 +34,25 @@ a{color:inherit;text-decoration:none}
 .ticker-link:hover{color:#fff}
 .ticker-link:after{content:"";width:4px;height:4px;border-radius:50%;background:var(--red2);opacity:.9;animation:dotBlink .9s ease-in-out infinite}
 .ticker-state{font-size:12px;color:var(--muted);white-space:nowrap}
-.ad-slot{margin:14px 0 0;min-height:94px;border:1px dashed rgba(255,255,255,.2);border-radius:12px;background:linear-gradient(110deg,rgba(255,255,255,.025),rgba(200,16,46,.055),rgba(255,255,255,.02));display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;position:relative;overflow:hidden}
+.ad-slot{margin:14px 0 0;min-height:125px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:linear-gradient(110deg,rgba(255,255,255,.025),rgba(200,16,46,.055),rgba(255,255,255,.02));display:block;text-align:center;padding:24px 12px 12px;position:relative;overflow:hidden}
 .ad-slot:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:linear-gradient(180deg,transparent,var(--red),transparent)}
 .ad-slot-label{font-size:10px;letter-spacing:.5px;color:#777984;position:absolute;top:7px;right:10px}
 .ad-slot-content{font-size:12px;color:#a7a8b2}
 .ad-slot-content strong{display:block;font-size:14px;color:#e6e6ea;margin-bottom:4px}
+.amp-carousel{position:relative;width:100%;min-width:0}
+.amp-slide-viewport{width:100%;overflow:hidden;border-radius:9px}
+.amp-slide-track{display:flex;direction:ltr;transition:transform .45s ease;will-change:transform}
+.amp-slide{flex:0 0 100%;min-width:100%;display:flex;align-items:center;justify-content:center;min-height:90px}
+.amp-slide img{display:block;width:100%;max-height:230px;object-fit:contain;border-radius:8px}
+.schedule-section{margin-top:18px;padding:17px 12px 12px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.025)}
+.schedule-heading{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
+.schedule-heading strong{font-size:13px}
+.amp-slide-controls{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:9px}
+.amp-slide-controls button{width:28px;height:28px;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.06);color:#fff;cursor:pointer}
+.amp-slide-dots{display:flex;align-items:center;gap:5px}
+.amp-slide-dots button{width:6px;height:6px;padding:0;border:0;border-radius:50%;background:#656772;cursor:pointer}
+.amp-slide-dots button[aria-current="true"]{width:17px;border-radius:5px;background:var(--red2)}
+.amp-ad-link{display:block}
 @keyframes ticker{to{transform:translateX(50%)}}
 @keyframes dotBlink{0%,100%{opacity:1;transform:scale(1);box-shadow:0 0 9px rgba(240,45,75,.75)}50%{opacity:.2;transform:scale(.72);box-shadow:0 0 1px rgba(240,45,75,.1)}}
 .radio-section{padding:30px 0 27px}
@@ -113,9 +127,14 @@ a{color:inherit;text-decoration:none}
   </section>
   <div class="error-note" id="newsError">تعذّر تحميل الأخبار حاليًا. حاول تحديث الصفحة لاحقًا.</div>
 
-  <section class="ad-slot" aria-label="مساحة إعلانية">
+  <section class="ad-slot" id="adSection" aria-label="الإعلانات">
     <span class="ad-slot-label">إعلان</span>
-    <div class="ad-slot-content"><strong>مساحة إعلانية</strong><span>يمكن إضافة إعلان المنصة هنا لاحقًا</span></div>
+    <div class="ad-slot-content" id="adCarousel"><strong>مساحة إعلانية</strong><span>سيتم عرض الإعلانات هنا عند إضافتها من لوحة التحكم</span></div>
+  </section>
+
+  <section class="schedule-section" id="scheduleSection" aria-label="خريطة البرامج الإذاعية" hidden>
+    <div class="schedule-heading"><strong>خريطة البرامج الإذاعية</strong><span class="section-kicker">RADIO SCHEDULE</span></div>
+    <div class="amp-carousel" id="scheduleCarousel"></div>
   </section>
 
   <section class="radio-section" aria-label="مشغل الراديو">
@@ -164,6 +183,8 @@ a{color:inherit;text-decoration:none}
 const WP_POSTS_API = 'https://news.arabmediaplatform.com/wp-json/wp/v2/posts?per_page=10&orderby=date&order=desc&_fields=link,date,title';
 const STREAM_URL = 'https://custom-azura1.asurahosting.com/listen/arab_media_platform/radio.mp3';
 const REFRESH_MS = 5 * 60 * 1000;
+const APP_CONTENT_API = 'https://news.arabmediaplatform.com/wp-json/amp-app/v1/content';
+const APP_CONTENT_REFRESH_MS = 5 * 60 * 1000;
 
 const tickerPrimary = document.getElementById('tickerPrimary');
 const tickerClone = document.getElementById('tickerClone');
@@ -217,6 +238,108 @@ async function loadLatestNews() {
 }
 loadLatestNews();
 setInterval(loadLatestNews, REFRESH_MS);
+
+function createImageCarousel(container, items, options) {
+  container.replaceChildren();
+  if (!Array.isArray(items) || !items.length) return null;
+  const carousel = document.createElement('div');
+  carousel.className = 'amp-carousel';
+  const viewport = document.createElement('div');
+  viewport.className = 'amp-slide-viewport';
+  const trackEl = document.createElement('div');
+  trackEl.className = 'amp-slide-track';
+  items.forEach(item => {
+    if (!item || !item.image) return;
+    const slide = document.createElement('div');
+    slide.className = 'amp-slide';
+    const image = document.createElement('img');
+    image.src = item.image;
+    image.alt = item.alt || '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    if (options.clickable && item.link) {
+      const link = document.createElement('a');
+      link.className = 'amp-ad-link';
+      link.href = item.link;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.appendChild(image);
+      slide.appendChild(link);
+    } else {
+      slide.appendChild(image);
+    }
+    trackEl.appendChild(slide);
+  });
+  if (!trackEl.children.length) return null;
+  viewport.appendChild(trackEl);
+  carousel.appendChild(viewport);
+  if (trackEl.children.length > 1) {
+    const controls = document.createElement('div');
+    controls.className = 'amp-slide-controls';
+    const prev = document.createElement('button');
+    prev.type = 'button'; prev.textContent = '‹'; prev.setAttribute('aria-label', 'السابق');
+    const dots = document.createElement('div'); dots.className = 'amp-slide-dots';
+    const next = document.createElement('button');
+    next.type = 'button'; next.textContent = '›'; next.setAttribute('aria-label', 'التالي');
+    let current = 0;
+    const dotButtons = [];
+    function show(index) {
+      current = (index + trackEl.children.length) % trackEl.children.length;
+      trackEl.style.transform = 'translateX(' + (-100 * current) + '%)';
+      dotButtons.forEach((dot, i) => dot.setAttribute('aria-current', i === current ? 'true' : 'false'));
+    }
+    trackEl.style.transform = 'translateX(0)';
+    trackEl.parentElement.style.direction = 'ltr';
+    for (let i = 0; i < trackEl.children.length; i++) {
+      const dot = document.createElement('button');
+      dot.type = 'button'; dot.setAttribute('aria-label', 'الصورة ' + (i + 1));
+      dot.addEventListener('click', () => show(i));
+      dots.appendChild(dot); dotButtons.push(dot);
+    }
+    prev.addEventListener('click', () => show(current - 1));
+    next.addEventListener('click', () => show(current + 1));
+    controls.append(prev, dots, next);
+    carousel.appendChild(controls);
+    if (options.interval) {
+      let timer = setInterval(() => show(current + 1), options.interval);
+      carousel.addEventListener('mouseenter', () => clearInterval(timer));
+      carousel.addEventListener('mouseleave', () => { clearInterval(timer); timer = setInterval(() => show(current + 1), options.interval); });
+      carousel.addEventListener('touchstart', () => clearInterval(timer), {passive:true});
+      carousel.addEventListener('touchend', () => { clearInterval(timer); timer = setInterval(() => show(current + 1), options.interval); }, {passive:true});
+    }
+    show(0);
+  }
+  container.appendChild(carousel);
+  return carousel;
+}
+
+async function loadAppManagedContent() {
+  const adContainer = document.getElementById('adCarousel');
+  const scheduleSection = document.getElementById('scheduleSection');
+  const scheduleContainer = document.getElementById('scheduleCarousel');
+  try {
+    const response = await fetch(APP_CONTENT_API, {cache: 'no-store'});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const data = await response.json();
+    const ads = Array.isArray(data.ads) ? data.ads : [];
+    if (ads.length) createImageCarousel(adContainer, ads, {clickable:true, interval:15000});
+    else adContainer.innerHTML = '<strong>مساحة إعلانية</strong><span>لا توجد إعلانات مضافة حاليًا</span>';
+    const schedules = Array.isArray(data.schedule) ? data.schedule : [];
+    if (schedules.length) {
+      scheduleSection.hidden = false;
+      createImageCarousel(scheduleContainer, schedules, {clickable:false, interval:0});
+    } else {
+      scheduleSection.hidden = true;
+      scheduleContainer.replaceChildren();
+    }
+  } catch (error) {
+    // Keep the local fallback layout available when the server cannot be reached.
+    console.warn('AMP App Manager content could not be loaded.', error);
+  }
+}
+loadAppManagedContent();
+setInterval(loadAppManagedContent, APP_CONTENT_REFRESH_MS);
+
 
 const audio = document.getElementById('radioAudio');
 const playBtn = document.getElementById('playBtn');
