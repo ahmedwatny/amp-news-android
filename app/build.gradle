@@ -8,7 +8,7 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.arabmediaplatform.news'
+        applicationId 'amp.radio'
         minSdk 24
         targetSdk 35
         versionCode 1
